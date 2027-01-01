@@ -131,7 +131,7 @@ namespace ReWindow
                         string label=pixels+" @ "+scale;
                         ValidateScale(canvas,dpi);
                         dock.AssertDockSize(label);
-                        foreach(string kind in new[]{"apps","tasks","home","system","quick"}) {
+                        foreach(string kind in new[]{"apps","tasks","home","system","quick","discord"}) {
                             var panel=dock.PageContent(kind);
                             ValidateScale(panel,dpi);
                             Require(panel.DesiredSize.Width<=dock.area.Width+1 &&
@@ -178,11 +178,11 @@ namespace ReWindow
                     }
                     foreach(int height in (full?new[]{240,288,320,360,440,530,600,720,1080}:new[]{360,640})) {
                         dock.PopulateFixture(8,80);
-                        Profile.AtTop=(panels/5)%2==0;
+                        Profile.AtTop=(panels/6)%2==0;
                         dock.area=new Rect(15,10,width,height);
                         dock.BuildBar();
                         dock.Place();
-                        foreach(string name in new[]{"home","apps","tasks","system","quick"}) {
+                        foreach(string name in new[]{"home","apps","tasks","system","quick","discord"}) {
                             dock.CheckPanelSize(name,width+"x"+height);
                             panels++;
                         }

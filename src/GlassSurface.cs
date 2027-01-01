@@ -8,7 +8,7 @@ namespace ReWindow
     internal sealed class GlassSurface : Border
     {
         static readonly Brush VioletWash=Wash("#342852","#100F22","#776E91");
-        static readonly Brush CenterWash=Wash("#493575","#160D30","#80729D");
+        static readonly Brush CenterWash=Wash("#271B42","#08060F","#2D2244");
         static readonly Brush FrostWash=Wash("#09151F","#142532","#E1F3FF");
         static readonly Brush UpperGlow=Glow("#936E35FF",new Point(-0.05,0.21),0.66,0.51);
         static readonly Brush LowerGlow=Glow("#834141FF",new Point(-0.08,0.74),0.62,0.55);

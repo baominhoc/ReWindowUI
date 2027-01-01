@@ -45,6 +45,29 @@ namespace ReWindow
         public bool Muted {get;private set;}
         public bool Ready {get;private set;}
 
+        // Query the mute flag only. No audio stream or recording client is opened.
+        internal static bool? DefaultMicMuted()
+        {
+            IDevices devices=null;
+            IDevice device=null;
+            object endpoint=null;
+            try {
+                devices=(IDevices)new Devices();
+                devices.GetDefaultAudioEndpoint(1,1,out device);
+                var id=typeof(IVolume).GUID;
+                device.Activate(ref id,23,IntPtr.Zero,out endpoint);
+                bool muted;
+                ((IVolume)endpoint).GetMute(out muted);
+                return muted;
+            } catch(COMException) {return null;}
+              catch(InvalidCastException) {return null;}
+            finally {
+                if(endpoint!=null) Marshal.ReleaseComObject(endpoint);
+                if(device!=null) Marshal.ReleaseComObject(device);
+                if(devices!=null) Marshal.ReleaseComObject(devices);
+            }
+        }
+
         // Refresh the endpoint on demand so disconnecting a headset is safe.
         public void Update(int? level=null,bool toggle=false)
         {

@@ -17,7 +17,6 @@ namespace ReWindow
         TextBlock moreCount;
         Rect builtArea;
         int barTaskCount;
-        bool shortClock;
 
         // Keep the same elements and focus targets when just the window title,
         // active window, or overflow count changes.
@@ -93,6 +92,7 @@ namespace ReWindow
             string active=page;
             if(active=="tasks" && taskButtons.Count==0) active="apps";
             if(active=="system" && !hasMeters) active="quick";
+            if(active=="discord") active="quick";
             foreach(GlassSurface pane in islands.Children) pane.Active=(string)pane.Tag==active;
         }
 
@@ -115,18 +115,6 @@ namespace ReWindow
             if(count>0) left.Children.Add(UI.Split());
             left.Children.Add(UI.Button(UI.Glyph("\uE7C4",20),"Open windows",()=>Toggle("tasks"),buttonWidth,42,UI.Clear,18,true));
             AddGlass(left,"apps");
-        }
-
-        void AddClock(bool compact,bool narrow)
-        {
-            shortClock=compact;
-            UpdateClockText(DateTime.Now);
-            var text=UI.Col(time,date);
-            time.TextAlignment=date.TextAlignment=compact?TextAlignment.Center:TextAlignment.Left;
-            var home=compact?text:UI.Row(UI.Space(9),dial,UI.Space(10),text,UI.Space(8));
-            home.HorizontalAlignment=HorizontalAlignment.Center;
-            AddGlass(UI.Button(home,"Home · Calendar and focus timer",()=>Toggle("home"),
-                compact?(narrow?62:76):122,42,UI.Clear,24),"home");
         }
 
         void AddRunning(int count)
@@ -180,7 +168,7 @@ namespace ReWindow
             taskButtons.Clear();moreWindows=null;moreCount=null;
             islands.Children.Clear();
             islands.LayoutTransform=Transform.Identity;
-            foreach(FrameworkElement el in new FrameworkElement[]{date,time,cpu,ram,cpuRing,ramRing,net,sound,dial}) {
+            foreach(FrameworkElement el in new FrameworkElement[]{cpu,ram,cpuRing,ramRing,net,sound}) {
                 var old=el.Parent as Panel;
                 if(old!=null) old.Children.Remove(el);
             }
@@ -209,7 +197,7 @@ namespace ReWindow
 
             if(hasMeters) AddMeters(meterWidth==96);
             AddLaunchers(count,buttonWidth);
-            AddClock(compact,narrow);
+            AddIsland(compact?(narrow?62:76):122);
             AddRunning(slots);
             AddStatus(compact,buttonWidth,typingWidth);
             HighlightPanel();
@@ -221,7 +209,7 @@ namespace ReWindow
                 islands.LayoutTransform=new ScaleTransform(k,k);
                 islands.Measure(infinite);
             }
-            if(!folded) Width=expandedWidth=Math.Min(area.Width,islands.DesiredSize.Width+padding);
+            SizeIsland(padding);
             Place();
         }
     }

@@ -133,6 +133,11 @@ namespace ReWindow
         public const int MaxSigma=48;
         public static float BlurSigma=16;
         public static bool VioletGlass=true;
+        public static bool ShowMedia=true;
+        public static bool DetectAi=true, DetectGames=true;
+        public static string DiscordId="";
+        public static string DiscordName=DiscordPresence.DefaultName;
+        public static bool ShareDiscord;
         public static List<string> Pins=new List<string>();
         public static bool SavedPins;
         static readonly string Settings=Path.Combine(Folder,"dock.txt");
@@ -149,9 +154,22 @@ namespace ReWindow
             AtTop=lines.Contains("top");
             HideTaskbar=lines.Contains("hide-windows-taskbar");
             VioletGlass=!lines.Contains("glass-frost");
+            ShowMedia=!lines.Contains("hide-now-playing");
+            DetectAi=!lines.Contains("disable-ai-detection");
+            DetectGames=!lines.Contains("disable-game-detection");
+            DiscordId="";
+            DiscordName=DiscordPresence.DefaultName;
             GlassTint=20;
             BlurSigma=lines.Contains("bar-blur=0")?0:16;
             foreach(string line in lines) {
+                const string prefix="discord-app-id=";
+                if(line.StartsWith(prefix,StringComparison.Ordinal) && DiscordPresence.ValidId(line.Substring(prefix.Length)))
+                    DiscordId=line.Substring(prefix.Length);
+                const string namePrefix="discord-name=";
+                if(line.StartsWith(namePrefix,StringComparison.Ordinal)) {
+                    string name=line.Substring(namePrefix.Length).Trim();
+                    if(DiscordPresence.ValidName(name)) DiscordName=name;
+                }
                 int percent;
                 if(line.StartsWith("glass-tint=",StringComparison.Ordinal) &&
                    Int32.TryParse(line.Substring(11),NumberStyles.Integer,CultureInfo.InvariantCulture,out percent))
@@ -162,6 +180,7 @@ namespace ReWindow
                    && !Single.IsNaN(sigma) && !Single.IsInfinity(sigma))
                     BlurSigma=Math.Max(0,Math.Min(MaxSigma,sigma));
             }
+            ShareDiscord=DiscordId.Length!=0 && lines.Contains("discord-presence");
             SavedPins=lines.Contains("pins");
             Pins=lines.Where(x=>x.StartsWith("pin=",StringComparison.Ordinal)).Select(s=>s.Substring(4))
                 .Where(id=>!String.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).Take(8).ToList();
@@ -175,6 +194,15 @@ namespace ReWindow
             lines.Add("glass-tint="+GlassTint.ToString(CultureInfo.InvariantCulture));
             lines.Add("blur-sigma="+BlurSigma.ToString("0.#",CultureInfo.InvariantCulture));
             if(!VioletGlass) lines.Add("glass-frost");
+            if(!ShowMedia) lines.Add("hide-now-playing");
+            if(!DetectAi) lines.Add("disable-ai-detection");
+            if(!DetectGames) lines.Add("disable-game-detection");
+            if(DiscordName!=DiscordPresence.DefaultName && DiscordPresence.ValidName(DiscordName))
+                lines.Add("discord-name="+DiscordName);
+            if(DiscordPresence.ValidId(DiscordId)) {
+                lines.Add("discord-app-id="+DiscordId);
+                if(ShareDiscord) lines.Add("discord-presence");
+            }
             if(SavedPins) { lines.Add("pins"); lines.AddRange(Pins.Select(x=>"pin="+x)); }
             return lines.ToArray();
         }

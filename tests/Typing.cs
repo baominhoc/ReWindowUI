@@ -70,7 +70,7 @@ namespace ReWindow
                 dock.UpdateTyping(null);
                 Require(dock.typingButton!=null,"Missing one poll should not remove the control");
                 dock.UpdateTyping(null);
-                Require(dock.typingButton==null && dock.Width<size.Width+24,"Stale V/E button");
+                Require(dock.typingButton==null && Layout(dock.islands).Width<size.Width,"Stale V/E button");
                 dock.UpdateTyping(VietnameseOn);
                 Require(dock.typingButton!=null && dock.typingLabel.Text=="V","GoTiengViet did not reappear");
                 Console.WriteLine("V/E status, external change, repeated click and tray restart passed");

@@ -30,7 +30,7 @@ namespace ReWindow
         public event PropertyChangedEventHandler PropertyChanged;
     }
 
-    internal static class Windows
+    internal static partial class Windows
     {
         [StructLayout(LayoutKind.Sequential)]
         struct Bounds { public int Left, Top, Right, Bottom; }
@@ -117,6 +117,18 @@ namespace ReWindow
             System.Drawing.Point p;
             GetCursorPos(out p);
             return new Point(p.X/dpi,p.Y/dpi);
+        }
+
+        internal static bool IsReWindow(IntPtr window)
+        {
+            int pid;
+            if(GetWindowThreadProcessId(window,out pid)==0 || pid==Own) return false;
+            try {
+                using(var app=Process.GetProcessById(pid))
+                    return String.Equals(app.ProcessName,"ReWindow",StringComparison.OrdinalIgnoreCase);
+            } catch(ArgumentException) {return false;}
+              catch(InvalidOperationException) {return false;}
+              catch(Win32Exception) {return false;}
         }
 
         static bool ShellOrOwn(IntPtr hwnd,out int pid)

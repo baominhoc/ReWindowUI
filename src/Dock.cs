@@ -23,14 +23,12 @@ namespace ReWindow
         readonly RevealMotion barSurface=new RevealMotion(0.965,48,true);
         readonly FrostLayer frost;
         readonly List<TaskItem> tasks=new List<TaskItem>();
-        readonly TextBlock date=UI.Text("",11,UI.Dim,true), time=UI.Text("",16,UI.Ink,true);
         readonly TextBlock cpu=UI.Text("",13,UI.Ink,true), ram=UI.Text("",13,UI.Ink,true);
         readonly Meter cpuRing=new Meter("\uE950",UI.Lilac), ramRing=new Meter("\uE977",UI.Orchid);
         readonly TextBlock sound=UI.Glyph("\uE995",17), net=UI.Glyph("\uE839",17);
-        readonly TextBlock dial=UI.Glyph("\uE823",20,UI.Lilac);
         List<LaunchItem> apps=new List<LaunchItem>();
         List<LaunchItem> pins=new List<LaunchItem>();
-        bool loaded, folding, folded, quitting, started;
+        bool loaded, folding, folded, quitting, started, notifyAfterFold;
         bool tasksDirty;
         double dpi=1;
         double expandedWidth=600;
@@ -50,7 +48,7 @@ namespace ReWindow
         DateTime clockDate=DateTime.Today;
         internal const double BarHeight=54, MarginToEdge=12;
 
-        public Dock() : this(Windows.ToggleDesktop) { }
+        public Dock() : this(Windows.ToggleDesktop) { monitorDesktop=true; }
 
         internal Dock(Action toggleDesktop,IPlayback playback=null,Action save=null)
         {
@@ -78,9 +76,13 @@ namespace ReWindow
             islands.Resources.Add(typeof(Button),buttonStyle);
             islands.PreviewMouseDown+=delegate { pageAtPress=page; };
             islands.AddHandler(Mouse.MouseUpEvent,new MouseButtonEventHandler(delegate {pageAtPress=null;}),true);
-            MouseEnter+=delegate { if(folded || folding) Reveal(); };
+            MouseEnter+=delegate { if((folded && peek==null) || folding) Reveal(); };
             islands.MouseRightButtonUp+=delegate(object s,MouseButtonEventArgs e) { if(!e.Handled) Toggle("quick"); };
-            SourceInitialized+=delegate { Windows.ToolWindow(this,false); dpi=VisualTreeHelper.GetDpi(this).DpiScaleX; };
+            SourceInitialized+=delegate {
+                Windows.ToolWindow(this,false);
+                IslandMessages.Listen(this);
+                dpi=VisualTreeHelper.GetDpi(this).DpiScaleX;
+            };
             Loaded+=delegate {
                 Start();
             };
@@ -88,6 +90,8 @@ namespace ReWindow
             Closing+=delegate {quitting=true;};
             Closed+=delegate {
                 quitting=true; RestoreTaskbar(); Dismiss();
+                if(mediaSession!=null) mediaSession.Dispose();
+                if(discord!=null) discord.Dispose();
                 if(outgoing!=null) outgoing.Close();
                 foreach(var popup in idlePanels.ToArray()) popup.Close();
                 edge.Stop();health.Stop();tick.Stop();
@@ -120,11 +124,13 @@ namespace ReWindow
             Windows.ReadStats(); Clock(); BuildBar();
             edge.Tick+=delegate {CheckEdge();};
             health.Tick+=delegate {if(!folded || flyout!=null) RefreshTasks();};
-            tick.Tick+=delegate {Clock();if(!folded) PollTyping();};
+            tick.Tick+=delegate {Clock();if(!folded) PollTyping();PollAudioState();PollActivity();};
             edge.Start();health.Start();tick.Start();
             Dispatcher.BeginInvoke(new Action(RefreshTasks),DispatcherPriority.Background);
             PollTyping();
             CatalogIfNeeded();
+            StartIsland();
+            ConfigureDiscord();
         }
 
         internal void SetApps(List<LaunchItem> all)
@@ -276,7 +282,7 @@ namespace ReWindow
         void Clock()
         {
             bool done=focusTimer.Advance();
-            if(done) Reveal();
+            if(done) FlashIsland();
             var now=DateTime.Now;
             bool newDay=clockDate!=now.Date;
             if(newDay) {
@@ -285,21 +291,15 @@ namespace ReWindow
                 clockDate=now.Date;
             }
             if(page=="home" && (done || newDay)) ShowPage("home");
-            UpdateClockText(now);
+            if(activity.Expire() || activityRefreshPending) RefreshIslandPanel();
+            PresentIsland(now,true);
             if(refreshPage!=null) refreshPage();
-        }
-        void UpdateClockText(DateTime now)
-        {
-            bool running=focusTimer.Running;
-            bool done=focusTimer.Announcing;
-            date.Text=done?"Complete":running?"Focus":now.ToString(shortClock?"MMM d":"ddd, MMM d",CultureInfo.InvariantCulture);
-            time.Text=done?"Done":running?focusTimer.Display:now.ToString("HH:mm",CultureInfo.InvariantCulture);
-            dial.Text=running||done?"\uE916":"\uE823";
         }
 
         void ReadVolume(int? level=null,bool toggle=false)
         {
             audio.Update(level,toggle);
+            ObserveVolume(audio.Ready,audio.Level,audio.Muted,level.HasValue || toggle);
             sound.Text=SoundIcon();
             if(refreshVolume!=null) refreshVolume();
         }
@@ -317,11 +317,14 @@ namespace ReWindow
 
         void Place()
         {
-            Left=Math.Round(area.Left+(area.Width-Width)/2);
+            double centered=area.Left+(area.Width-Width)/2+(folded?0:centerBias);
+            Left=Math.Round(Math.Max(area.Left,Math.Min(area.Right-Width,centered)));
             Top=Profile.AtTop?area.Top:area.Bottom-Height;
             if(!folded) {
                 barSurface.RenderTransformOrigin=new Point(0.5,Profile.AtTop?0:1);
                 frost.SetPanes(islands.Children.Cast<GlassSurface>().ToArray());
+            } else if(peek!=null) {
+                frost.SetPanes((GlassSurface)barSurface.Child);
             } else {
                 frost.SetPanes();
             }
@@ -350,9 +353,15 @@ namespace ReWindow
                 // Return automatically when the window that covered the dock
                 // moves away, even when the Windows taskbar is unavailable.
                 double height=BarHeight+2*MarginToEdge;
-                var expanded=new Rect(area.Left+(area.Width-expandedWidth)/2,
+                double x=area.Left+(area.Width-expandedWidth)/2+centerBias;
+                var expanded=new Rect(Math.Max(area.Left,Math.Min(area.Right-expandedWidth,x)),
                     Profile.AtTop?area.Top:area.Bottom-height,expandedWidth,height);
                 expanded.Inflate(-10,-9);
+                if(peek!=null) {
+                    if(activity.Now>=peekUntil && !bounds.Contains(p) && barSurface.IsHitTestVisible)
+                        barSurface.Transition(false,FoldedHint);
+                    return;
+                }
                 if(bounds.Contains(p) || !Windows.Overlaps(expanded,dpi)) Reveal();
                 return;
             }
@@ -369,26 +378,31 @@ namespace ReWindow
                 folding=false;
                 if(new Rect(Left,Top,Width,Height).Contains(Windows.Cursor(dpi))) {
                     barSurface.Transition(true);
+                    if(notifyAfterFold) {notifyAfterFold=false;FlashIsland();}
                     return;
                 }
                 // Resize only after the glass is out of view.
                 folded=true;
-                Height=6;
-                var hint=UI.Box(null,"#DCC7A3FF",2);
-                hint.Width=76;hint.Height=3;hint.VerticalAlignment=VerticalAlignment.Center;
-                Content=hint;Width=112;Place();
+                FoldedHint();
+                if(notifyAfterFold) {notifyAfterFold=false;FlashIsland();}
             });
         }
         public void Reveal()
         {
             keepOpen=DateTime.UtcNow.AddSeconds(4);
             if(folding) {
-                folding=false;
+                folding=false;notifyAfterFold=false;
                 barSurface.Transition(true);
+                PresentIsland(DateTime.Now,true);
                 return;
             }
             if(folded) {
-                folded=false; Content=barSurface;Height=BarHeight+2*MarginToEdge;
+                if(peek!=null) {
+                    peek=null;
+                    barSurface.Reset();
+                    barSurface.Child=islands;
+                }
+                folded=false;Content=barSurface;Height=BarHeight+2*MarginToEdge;
                 shownPins=null;
                 RefreshTasks();BuildBar();
                 if(started) PollTyping();
@@ -408,7 +422,8 @@ namespace ReWindow
         }
         void ClearPage()
         {
-            page=null;refreshPage=null;refreshSwitcher=null;refreshVolume=null;refreshQuick=null;query=null;activeResults=null;
+            page=null;refreshPage=null;refreshSwitcher=null;refreshVolume=null;refreshQuick=null;query=null;activeResults=null;refreshIslandPanel=null;
+            updateActivityRows=null;activityRefreshPending=false;discordIdInput=null;
             flyout=null;
             HighlightPanel();
             keepOpen=DateTime.UtcNow.AddSeconds(1.2);
@@ -464,7 +479,8 @@ namespace ReWindow
             double anchor=Left+Width/2;
             double scale=islands.LayoutTransform.Value.M11;
             foreach(GlassSurface island in islands.Children) {
-                if((string)island.Tag==page || (page=="tasks" && (string)island.Tag=="apps"))
+                if((string)island.Tag==page || (page=="tasks" && (string)island.Tag=="apps") ||
+                    (page=="discord" && (string)island.Tag=="quick"))
                     anchor=x+island.DesiredSize.Width*scale/2;
                 x+=island.DesiredSize.Width*scale;
             }
@@ -472,6 +488,7 @@ namespace ReWindow
             flyout.Left=Math.Round(Math.Min(area.Right-flyout.Width,Math.Max(area.Left,anchor-flyout.Width/2)));
             flyout.Top=Profile.AtTop?area.Top+BarHeight+MarginToEdge-2:area.Bottom-BarHeight-MarginToEdge-flyout.Height+2;
             flyout.Anchor(anchor);
+            if(capsule!=null) flyout.IslandWidth=capsule.Width;
         }
         internal void ShowPage(string which)
         {
@@ -494,6 +511,8 @@ namespace ReWindow
                 }
             }
             bool preserve=which==page && query!=null;
+            var priorIdField=preserve?discordIdInput:null;
+            bool focusId=priorIdField!=null?priorIdField.IsKeyboardFocusWithin:Profile.DiscordId.Length==0;
             string saved=preserve?query.Text:"";
             int caret=preserve?query.SelectionStart:0,selection=preserve?query.SelectionLength:0;
             object selected=preserve && activeResults!=null?activeResults.SelectedItem:null;
@@ -502,6 +521,10 @@ namespace ReWindow
             page=which;refreshPage=null;query=null;
             if(opening) HighlightPanel();
             var body=PageContent(which);
+            if(discordIdInput!=null && priorIdField!=null) {
+                discordIdInput.Text=priorIdField.Text;
+                discordIdInput.Select(priorIdField.SelectionStart,priorIdField.SelectionLength);
+            }
             if(query!=null && preserve) {
                 query.Text=saved;
                 query.Select(caret,selection);
@@ -519,7 +542,8 @@ namespace ReWindow
             }
             // Focusing a hidden WPF input registers deferred focus work that
             // can hold dismissed search results until this host is shown again.
-            if(query!=null && flyout!=null && flyout.IsVisible && flyout.ShowActivated) query.Focus();
+            if(query!=null && flyout!=null && flyout.IsVisible && flyout.ShowActivated)
+                (discordIdInput!=null && focusId?discordIdInput:query).Focus();
             if(scrollOffset>0) Dispatcher.BeginInvoke(new Action(delegate {
                 if(flyout==null || flyout.Body!=body) return;
                 var scroll=UI.FindScroll(body);

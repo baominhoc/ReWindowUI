@@ -31,12 +31,14 @@ namespace ReWindow
         internal GlassSurface PageContent(string kind)
         {
             refreshPage=null;refreshSwitcher=null;refreshVolume=null;refreshQuick=null;activeResults=null;
+            refreshIslandPanel=null;updateActivityRows=null;discordIdInput=null;
             FrameworkElement content;
             switch(kind) {
                 case "apps": content=Applications();break;
                 case "tasks": content=Switcher();break;
                 case "home": content=Home();break;
                 case "system": content=Monitor();break;
+                case "discord": content=DiscordPanel();break;
                 default: content=Quick();break;
             }
             var surface=UI.Glass(content,true);
@@ -120,7 +122,10 @@ namespace ReWindow
             var controls=UI.Row(play,UI.Space(8),reset);controls.HorizontalAlignment=HorizontalAlignment.Center;
             var timer=UI.Inset(UI.Col(caption,UI.Space(0,shortView?2:5),label,UI.Space(0,shortView?3:8),
                 presets,UI.Space(0,shortView?6:stacked?12:21),controls),21,shortView?6:10,true);
-            refreshPage=delegate {label.Text=focusTimer.Display;};
+            refreshPage=delegate {
+                label.Text=focusTimer.Display;
+                if(updateActivityRows!=null) updateActivityRows();
+            };
             var today=UI.Button(UI.Text("Today",13,UI.Lilac,true),"Go to today",delegate {
                 month=new DateTime(DateTime.Today.Year,DateTime.Today.Month,1);ShowPage("home");
             },49,32);
@@ -137,7 +142,7 @@ namespace ReWindow
                 body=grid;
             }
             string title=DateTime.Today.ToString(stacked?"ddd, MMM d":"dddd, MMMM d",CultureInfo.InvariantCulture);
-            return UI.Sheet(Heading(title,today),UI.Scroll(body));
+            return UI.Sheet(Heading(title,today),UI.Scroll(UI.Col(ActivityRows(),body)));
         }
         FrameworkElement Setting(string symbol,string name,string target)
         {
@@ -206,6 +211,21 @@ namespace ReWindow
             var vol=UI.Inset(UI.Flexible(UI.Row(mute,UI.Space(4)),slider,
                 UI.Row(UI.Space(7),level,UI.Small("\uE76C","Sound settings",()=>Settings("sound"),28))),14,5);
             var tint=GlassControl();
+            var playing=ToggleRow("Show now playing","\uE8D6",()=>Profile.ShowMedia,delegate {
+                Profile.ShowMedia=!Profile.ShowMedia;
+                ConfigurePlayer();
+                SaveNow();
+            });
+            var ai=ToggleRow("Detect AI activity","\uE945",()=>Profile.DetectAi,delegate {
+                Profile.DetectAi=!Profile.DetectAi;
+                ConfigureDetection();
+                SaveNow();
+            });
+            var games=ToggleRow("Detect games","\uE7FC",()=>Profile.DetectGames,delegate {
+                Profile.DetectGames=!Profile.DetectGames;
+                ConfigureDetection();
+                SaveNow();
+            });
             var launch=ToggleRow("Start at sign-in","\uE7E8",()=>File.Exists(Profile.Link),delegate {
                 Attempt(()=>Profile.SetStartup(!File.Exists(Profile.Link)));
             });
@@ -224,7 +244,8 @@ namespace ReWindow
             footer.Margin=new Thickness(0,10,0,0);
             var status=hasMeters?null:UI.Button(UI.Row(UI.Space(9),UI.Glyph("\uE950",17,UI.Dim),UI.Space(12),
                 UI.Text("Performance",14)),"Performance",()=>ShowPage("system"));
-            var content=UI.Col(tiles,UI.Space(0,8),vol,status,TitleLine("ReWindow",""),tint,launch,native,hide,top);
+            var content=UI.Col(tiles,UI.Space(0,8),vol,status,TitleLine("ReWindow",""),tint,playing,ai,games,
+                DiscordRow(),launch,native,hide,top);
             if(PanelSpace<180) {
                 content.Children.Add(footer);
                 return UI.Sheet(Heading("Quick settings"),UI.Scroll(content));

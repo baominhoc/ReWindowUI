@@ -66,8 +66,24 @@ namespace ReWindow
         public void Transition(bool open,Action completed=null)
         {
             IsHitTestVisible=open;
+            if(Page=="home" && UI.Motion && Width>90 && Height>100) {
+                double w=Math.Min(Width-32,IslandWidth);
+                double cx=surface.RenderTransformOrigin.X*Width;
+                var compact=new Rect(Math.Max(15,Math.Min(Width-w-15,cx-w/2)),
+                    Profile.AtTop?14:Height-68,w,54);
+                var expanded=new Rect(0,0,Width,Height);
+                var cut=surface.Clip as RectangleGeometry;
+                Rect from=cut==null?(open?compact:expanded):cut.Rect;
+                cut=new RectangleGeometry(from,27,27);
+                surface.Clip=cut;
+                cut.BeginAnimation(RectangleGeometry.RectProperty,new RectAnimation(from,open?expanded:compact,
+                    TimeSpan.FromMilliseconds(open?235:145)) {
+                    EasingFunction=new CubicEase {EasingMode=open?EasingMode.EaseOut:EasingMode.EaseIn}
+                });
+            }
             surface.Transition(open,completed);
         }
+        public double IslandWidth=144;
     }
 
     internal sealed class RevealMotion : Decorator
@@ -98,6 +114,7 @@ namespace ReWindow
 
         void Settle(bool open)
         {
+            Clip=null;
             Opacity=open?1:0;
             scale.ScaleX=scale.ScaleY=open?1:closedScale;
             slide.Y=open?0:Offset;

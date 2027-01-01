@@ -170,6 +170,10 @@ namespace ReWindow
                 hint=null;
             } else typingMisses=0;
             bool changed=typingHint!=hint;
+            if(changed && typingHint!=null && hint!=null) {
+                activity.Keyboard(VietnameseTray.Mode(hint));
+                PresentIsland(DateTime.Now,true);
+            }
             typingHint=hint;
             if(builtTyping!=(hint!=null)) {
                 if(!islands.IsMouseCaptureWithin) BuildBar();

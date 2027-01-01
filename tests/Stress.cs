@@ -168,6 +168,7 @@ namespace ReWindow
                                 Require(dock.frost.Handle!=IntPtr.Zero && IsWindowVisible(dock.frost.Handle),"Blur not restored after fold");
                         }
                         Console.WriteLine("Five native fold/reveal cycles passed");
+                        dock.CheckIslandHost();
                     }
                     // Exercise the live dock's callbacks. Keep test windows
                     // non-activating so they cannot steal focus while we work.

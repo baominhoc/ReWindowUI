@@ -13,6 +13,7 @@ namespace ReWindow
         public static int Main(string[] args)
         {
             try {
+                if(args.Length!=0 && args[0]=="--island") return IslandMessages.Send(args);
                 if(Array.IndexOf(args,"--enable-startup")>=0) {Profile.SetStartup(true);return 0;}
                 if(Array.IndexOf(args,"--disable-startup")>=0) {Profile.SetStartup(false);return 0;}
                 bool first;

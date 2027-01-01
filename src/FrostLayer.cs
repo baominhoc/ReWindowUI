@@ -75,7 +75,7 @@ namespace ReWindow
             Request();
         }
 
-        void Request()
+        internal void Request()
         {
             if(disabled || pending || !host.IsVisible) return;
             pending=true;

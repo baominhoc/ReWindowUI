@@ -429,6 +429,7 @@ namespace ReWindow
             BuildBar();
             cpuRing.Value=31;ramRing.Value=62;cpu.Text="31%";ram.Text="62%";
             Save(islands,"bar",(int)Width,(int)Height);
+            SaveIslandDemo();
             Profile.AtTop=true;Profile.HideTaskbar=true;
             foreach(string kind in new[]{"home","quick","system","apps","tasks"}) Save(PageContent(kind),kind);
             Profile.VioletGlass=false;
@@ -485,6 +486,7 @@ namespace ReWindow
         {
             try {
                 if(args.Contains("--benchmark")) {Baseline(args.Contains("--native"));return 0;}
+                if(args.Contains("--discord-status")) return DiscordStatus();
                 if(args.Contains("--taskbar-status")) {
                     var bars=Windows.Taskbars().ToList();
                     Console.WriteLine("Explorer taskbars: {0}, visible: {1}",bars.Count,bars.Count(Windows.TaskbarVisible));
@@ -506,6 +508,11 @@ namespace ReWindow
                 var app=new Application {ShutdownMode=ShutdownMode.OnExplicitShutdown};
                 UI.LoadStyles(app);
                 if(args.Contains("--typing")) {TypingChecks(false);return 0;}
+                if(args.Contains("--island")) {IslandChecks();return 0;}
+                if(args.Contains("--detect-status")) {DetectionStatus();return 0;}
+                if(args.Contains("--detection")) {DetectionChecks();return 0;}
+                if(args.Contains("--discord")) {DiscordChecks();return 0;}
+                if(args.Contains("--media-status")) {LiveSession();return 0;}
                 if(args.Contains("--typing-live")) {TypingChecks(true);return 0;}
                 if(args.Contains("--stripes")) {StripeCheck();return 0;}
                 if(args.Contains("--behavior")) {BehaviorChecks();return 0;}
@@ -520,6 +527,9 @@ namespace ReWindow
                 dock.DockButtonChecks(()=>desktopClicks);
                 dock.Close();
                 BehaviorChecks();
+                IslandChecks();
+                DetectionChecks();
+                DiscordChecks();
                 TypingChecks(false);
                 GeometryChecks(false);
                 Console.WriteLine("Passed");
