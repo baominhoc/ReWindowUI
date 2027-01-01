@@ -1,18 +1,29 @@
 # ReWindow
 
-Thanh tác vụ nổi cho Windows 10 x64 (từ bản 2004), viết bằng C# và WPF. Bạn có thể ghim ứng dụng, chuyển cửa sổ, chỉnh âm lượng và chuyển chế độ gõ V/E khi dùng GoTiengViet.
+ReWindow is a floating taskbar for Windows 10. Search and pin apps, switch between windows, or click the clock to open the calendar and start a focus timer.
 
-## Chạy ứng dụng
+![ReWindow floating above the calendar and a 25-minute focus timer](docs/images/rewindow.png)
 
-Cần .NET Framework 4.8. Chạy hai lệnh sau bằng PowerShell trong thư mục dự án.
+<details>
+<summary>View Start and Quick settings</summary>
+
+<p align="center">
+  <img src="docs/images/start.png" width="59%" alt="Start menu with app search and pin buttons">
+  <img src="docs/images/quick-settings.png" width="38%" alt="Quick settings with volume, glass styles, transparency, and Gaussian blur">
+</p>
+</details>
+
+## Quick start
+
+Requires Windows 10 x64 (version 2004 or later) and .NET Framework 4.8. Run these commands in PowerShell from the project folder.
 
 ```powershell
 .\build.cmd
 .\out\ReWindow.exe
 ```
 
-Bấm cụm loa và mạng để mở **Quick settings**. Tại đây, bạn có thể chỉnh độ trong, độ mờ, bật tự chạy khi đăng nhập hoặc ẩn thanh tác vụ Windows.
+Click the speaker to customize the glass effect, start ReWindow at sign-in, or hide the Windows taskbar. If GoTiengViet is running, click **V/E** to toggle Vietnamese input.
 
-Nếu thanh tác vụ Windows vẫn ẩn sau khi buộc đóng ReWindow, chạy `.\out\ReWindow.exe --restore-taskbar`.
+If the Windows taskbar stays hidden after a forced exit, run `.\out\ReWindow.exe --restore-taskbar`.
 
-Chạy `.\test.cmd` để kiểm thử nhanh.
+Run `.\test.cmd` for a quick test.
