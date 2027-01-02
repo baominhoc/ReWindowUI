@@ -38,7 +38,10 @@ namespace ReWindow
         {
             bool flash=false;
             if(!Profile.DetectAi) activity.Detect(ActivityKind.Ai,null,ref flash,true);
-            if(!Profile.DetectGames) activity.Detect(ActivityKind.Game,null,ref flash,true);
+            if(!Profile.DetectGames) {
+                activity.Detect(ActivityKind.Game,null,ref flash,true);
+                SetGameTarget(null);
+            }
             PresentIsland(DateTime.Now,false);
             detectionRevision++;
             if(!monitorDesktop || (!Profile.DetectAi && !Profile.DetectGames)) probe=null;
@@ -66,6 +69,7 @@ namespace ReWindow
 
         void ApplyDetection(IslandSignal ai,IslandSignal game)
         {
+            SetGameTarget(game);
             bool flash=false,changed=false;
             if(Profile.DetectGames) changed=activity.Detect(ActivityKind.Game,game,ref flash);
             if(Profile.DetectAi) changed|=activity.Detect(ActivityKind.Ai,ai,ref flash);

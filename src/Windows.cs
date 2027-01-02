@@ -16,6 +16,7 @@ namespace ReWindow
     {
         public IntPtr Handle;
         public int Pid;
+        public bool Minimized;
         string title;
         public string Title {
             get {return title;}
@@ -38,6 +39,9 @@ namespace ReWindow
         [DllImport("user32.dll")] static extern bool EnumWindows(Visit visit, IntPtr unused);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
+        [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+        static extern bool PostMessage(IntPtr hwnd,uint message,IntPtr w,IntPtr l);
         [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, int cmd);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
         [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hwnd, int index, int value);
@@ -65,25 +69,38 @@ namespace ReWindow
 
         static readonly int Own = Process.GetCurrentProcess().Id;
         static readonly Dictionary<IntPtr,TaskItem> Icons = new Dictionary<IntPtr,TaskItem>();
-        static long lastTotal, lastIdle;
+        static readonly Usage barUsage=new Usage();
         public static int Cpu, Ram;
         public static double TotalRam, UsedRam;
 
+        // A folded bar does not tick its meters. Keep a separate sample
+        // interval for the in-game overlay.
+        internal sealed class Usage
+        {
+            long lastTotal,lastIdle;
+            public void Read(GameSample s)
+            {
+                long idle,kernel,user;
+                if(GetSystemTimes(out idle,out kernel,out user)) {
+                    long total=kernel+user, elapsed=total-lastTotal;
+                    if(lastTotal>0 && elapsed>0)
+                        s.CpuUsage=(int)Math.Max(0,Math.Min(100,Math.Round(100.0*(elapsed-idle+lastIdle)/elapsed)));
+                    lastTotal=total; lastIdle=idle;
+                }
+                var m=new Memory {Size=(uint)Marshal.SizeOf(typeof(Memory))};
+                if(GlobalMemoryStatusEx(ref m)) {
+                    s.RamUsage=(int)m.Load;
+                    s.TotalRam=m.Total/1073741824.0;
+                    s.UsedRam=(m.Total-m.Free)/1073741824.0;
+                }
+            }
+        }
         public static void ReadStats()
         {
-            long idle, kernel, user;
-            if(GetSystemTimes(out idle,out kernel,out user)) {
-                long total=kernel+user, elapsed=total-lastTotal;
-                if(lastTotal>0 && elapsed>0)
-                    Cpu=(int)Math.Max(0,Math.Min(100,Math.Round(100.0*(elapsed-idle+lastIdle)/elapsed)));
-                lastTotal=total; lastIdle=idle;
-            }
-            var m=new Memory {Size=(uint)Marshal.SizeOf(typeof(Memory))};
-            if(GlobalMemoryStatusEx(ref m)) {
-                Ram=(int)m.Load;
-                TotalRam=m.Total/1073741824.0;
-                UsedRam=(m.Total-m.Free)/1073741824.0;
-            }
+            var s=new GameSample();
+            barUsage.Read(s);
+            Cpu=s.CpuUsage??Cpu;Ram=s.RamUsage??Ram;
+            TotalRam=s.TotalRam??TotalRam;UsedRam=s.UsedRam??UsedRam;
         }
 
         // The bar stays out of Alt+Tab and clicking it need not steal keyboard focus.
@@ -172,7 +189,7 @@ namespace ReWindow
                     Icons[h]=cached=new TaskItem{Handle=h,Pid=pid,Icon=TaskIcon(h)};
                 }
                 live.Add(h);
-                tasks.Add(new TaskItem {Handle=h,Pid=pid, Title=b.ToString(), Icon=cached.Icon});
+                tasks.Add(new TaskItem {Handle=h,Pid=pid,Title=b.ToString(),Icon=cached.Icon,Minimized=IsIconic(h)});
                 return true;
             },IntPtr.Zero);
             foreach(var h in Icons.Keys.Where(k=>!live.Contains(k)).ToArray()) Icons.Remove(h);
@@ -194,10 +211,25 @@ namespace ReWindow
             } catch (Exception) { return null; }
         }
 
-        public static void Switch(TaskItem task,bool toggle)
+        static bool SameWindow(TaskItem task)
         {
             int pid;
-            if(!IsWindowVisible(task.Handle) || GetWindowThreadProcessId(task.Handle,out pid)==0 || pid!=task.Pid) return;
+            return task!=null && task.Handle!=IntPtr.Zero && IsWindowVisible(task.Handle) &&
+                GetWindowThreadProcessId(task.Handle,out pid)!=0 && pid==task.Pid;
+        }
+
+        // Re-check the live window at click time. WM_CLOSE leaves the normal
+        // save, confirmation and cancellation decisions with the application.
+        internal static bool RequestCloseMinimized(TaskItem task)
+        {
+            const uint WM_CLOSE=0x0010;
+            return SameWindow(task) && task.Minimized && IsIconic(task.Handle) && IsWindowEnabled(task.Handle) &&
+                PostMessage(task.Handle,WM_CLOSE,IntPtr.Zero,IntPtr.Zero);
+        }
+
+        public static void Switch(TaskItem task,bool toggle)
+        {
+            if(!SameWindow(task)) return;
             if(toggle && GetForegroundWindow()==task.Handle) { ShowWindowAsync(task.Handle,6); return; }
             if(IsIconic(task.Handle)) ShowWindowAsync(task.Handle,9);
             SetForegroundWindow(task.Handle);

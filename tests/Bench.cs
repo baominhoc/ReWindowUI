@@ -52,7 +52,8 @@ namespace ReWindow
             }
             pins=apps.Take(pinCount).ToList();
             tasks.Clear();
-            for(int i=0;i<taskCount;i++) tasks.Add(new TaskItem {Title="Window "+i+" - Demo",Handle=(IntPtr)(9000+i),Icon=apps[i%apps.Count].Icon});
+            for(int i=0;i<taskCount;i++) tasks.Add(new TaskItem {Title="Window "+i+" - Demo",Handle=(IntPtr)(9000+i),
+                Minimized=i%3==0,Icon=apps[i%apps.Count].Icon});
             lastFocus=(IntPtr)9001;
             Windows.Cpu=31;Windows.Ram=56;cpu.Text="31%";ram.Text="56%";Clock();
         }

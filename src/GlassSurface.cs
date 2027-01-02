@@ -16,7 +16,7 @@ namespace ReWindow
         static readonly Brush Card=Wash("#0CFFFFFF","#2116092F","#28150D26");
         static readonly Brush AccentCard=Wash("#26DCD1FF","#27372775","#392C1957");
         static readonly Brush CardEdge=Rim(0.48);
-        static readonly Brush Edge=Rim(1);
+        internal static readonly Brush Edge=Rim(1);
         readonly bool center;
         bool active;
         public bool Active {

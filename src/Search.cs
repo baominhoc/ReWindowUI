@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -112,17 +113,51 @@ namespace ReWindow
             return UI.Between(launch,pin);
         }
 
-        FrameworkElement TaskRow(TaskItem task)
+        FrameworkElement WindowRow(TaskItem task,bool minimized)
         {
             var title=UI.Text("");
             title.SetBinding(TextBlock.TextProperty,new Binding("Title"){Source=task});
-            var line=UI.Flexible(UI.Row(UI.Space(10),UI.Icon(task.Icon,28),UI.Space(14)),title,
+            var feedback=minimized?UI.Text("",11,"#FFD5B8"):null;
+            if(minimized) feedback.Visibility=Visibility.Collapsed;
+            var line=UI.Flexible(UI.Row(UI.Space(10),UI.Icon(task.Icon,28),UI.Space(14)),
+                minimized?(FrameworkElement)UI.Col(title,feedback):title,
                 UI.Row(UI.Space(6),UI.Glyph("\uE8A7",14,UI.Dim),UI.Space(14)));
             var button=UI.Button(line,task.Title,()=>Open(()=>Windows.Switch(task,false)),Double.NaN,52);
             button.SetBinding(ToolTipProperty,new Binding("Title"){Source=task});
-            button.SetBinding(AutomationProperties.NameProperty,new Binding("Title"){Source=task});
+            button.SetBinding(AutomationProperties.NameProperty,new Binding("Title"){Source=task,StringFormat=minimized?"Restore {0}":null});
             button.Margin=new Thickness(0,2,0,2);
-            return button;
+            if(!minimized) return button;
+
+            Button close=null;
+            close=UI.Button(UI.Glyph("\uE711",13,"#FFBDD0"),"Close entire window (all tabs)",
+                ()=>CloseMinimized(task,close,feedback),36,36,"#22FF849D",13);
+            close.Margin=new Thickness(6,0,6,0);
+            close.SetBinding(AutomationProperties.NameProperty,new Binding("Title"){Source=task,StringFormat="Close window · {0}"});
+            close.PreviewMouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e) {
+                if(e.ClickCount>1) e.Handled=true;
+            };
+            return UI.Between(button,close);
+        }
+
+        async void CloseMinimized(TaskItem task,Button close,TextBlock feedback)
+        {
+            if(page!="minimized" || !tasks.Contains(task) || !task.Minimized || !close.IsEnabled) return;
+            close.IsEnabled=false;
+            close.Opacity=0.45;
+            bool accepted=Windows.RequestCloseMinimized(task);
+            feedback.Text=accepted?"Closing…":"Restore the window to close it.";
+            feedback.Visibility=Visibility.Visible;
+            // Keep the list open and let the app decide whether to close.
+            // A save prompt or cancellation must not remove a live item.
+            if(accepted) await Task.Delay(260);
+            if(quitting) return;
+            if(monitorDesktop) ApplyTasks(Windows.Tasks(),Windows.GetForegroundWindow());
+            if(accepted && tasks.Contains(task) && task.Minimized) await Task.Delay(900);
+            if(quitting) return;
+            if(accepted) feedback.Text="Still open · Restore to check for a prompt.";
+            if(!tasks.Contains(task) || !task.Minimized) feedback.Visibility=Visibility.Collapsed;
+            close.IsEnabled=true;
+            close.Opacity=1;
         }
 
         static TextBlock EmptyResult()
@@ -168,27 +203,36 @@ namespace ReWindow
             return UI.Sheet(header,UI.Layer(results,empty));
         }
 
-        FrameworkElement Switcher()
+        FrameworkElement Switcher(bool minimized=false)
         {
-            const string prompt="Find an open window";
+            string prompt=minimized?"Find a minimized window":"Find an open window";
             var input=Search(prompt);query=input;
             var count=UI.Text("",12,UI.Dim);
-            var results=new Results<TaskItem>(TaskRow,input,item=>Open(()=>Windows.Switch(item,false))) {
-                Height=Math.Max(56,Math.Min(PanelSpace-104,Math.Max(68,Math.Min(336,tasks.Count*56))))
-            };
+            var results=new Results<TaskItem>(task=>WindowRow(task,minimized),input,item=>Open(()=>Windows.Switch(item,false)));
             activeResults=results;
             var empty=EmptyResult();
             Action<bool> render=preserve=>{
                 string term=input.Text.Trim();
-                var matches=tasks.Where(t=>t.Title.IndexOf(term,StringComparison.CurrentCultureIgnoreCase)>=0).ToList();
-                count.Text=term.Length==0?tasks.Count+" open":matches.Count+" of "+tasks.Count;
-                empty.Text=matches.Count>0?"":tasks.Count==0?"No other windows are open.":"No matching windows.";
+                var source=minimized?tasks.Where(t=>t.Minimized).ToList():tasks;
+                var matches=source.Where(t=>t.Title.IndexOf(term,StringComparison.CurrentCultureIgnoreCase)>=0).ToList();
+                count.Text=term.Length==0?source.Count+(minimized?(source.Count==1?" window":" windows"):" open"):
+                    matches.Count+" of "+source.Count;
+                empty.Text=matches.Count>0?"":source.Count>0?"No matching windows.":
+                    minimized?"No minimized windows.":"No other windows are open.";
                 results.SetItems(matches,preserve);
+                double height=Math.Max(56,Math.Min(PanelSpace-104,Math.Max(68,Math.Min(6,source.Count)*56+2)));
+                if(results.Height==height) return;
+                results.Height=height;
+                if(preserve && flyout!=null && flyout.Body!=null && activeResults==results) {
+                    flyout.SetBody(flyout.Body,area);
+                    PositionPanel();
+                }
             };
             refreshSwitcher=()=>render(true);
             input.TextChanged+=delegate {render(false);};
             render(false);
-            var header=PanelSpace<160?CompactSearchHeader(input,prompt):UI.Col(Heading("Windows",count),Field(input,prompt),UI.Space(0,10));
+            var header=PanelSpace<160?CompactSearchHeader(input,prompt):
+                UI.Col(Heading(minimized?"Minimized":"Windows",count),Field(input,prompt),UI.Space(0,10));
             return UI.Sheet(header,UI.Layer(results,empty));
         }
     }

@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 
 namespace ReWindow
 {
@@ -93,6 +94,8 @@ namespace ReWindow
         readonly double closedScale, distance;
         internal event Action MotionStarted;
         int transition;
+        readonly DispatcherTimer deadline=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(750)};
+        Action pending;
         double Offset { get {return Profile.AtTop?-distance:distance;} }
 
         public RevealMotion(double closedScale,double distance,bool open)
@@ -103,17 +106,23 @@ namespace ReWindow
             transform.Children.Add(scale);
             transform.Children.Add(slide);
             RenderTransform=transform;
+            // Fullscreen applications can suspend rendering while the UI
+            // dispatcher still runs. Finish even if the animation never ticks.
+            deadline.Tick+=delegate {if(pending!=null) pending();};
             Settle(open);
         }
 
-        public void Reset()
+        public void Reset(bool open=false)
         {
             transition++;
-            Settle(false);
+            Settle(open);
         }
 
         void Settle(bool open)
         {
+            deadline.Stop();
+            pending=null;
+            IsHitTestVisible=open;
             Clip=null;
             Opacity=open?1:0;
             scale.ScaleX=scale.ScaleY=open?1:closedScale;
@@ -129,10 +138,12 @@ namespace ReWindow
         // The revision also rejects a completion already queued by the old clock.
         public void Transition(bool open,Action completed=null)
         {
+            deadline.Stop();
             int revision=++transition;
             IsHitTestVisible=open;
             Action finish=delegate {
                 if(revision!=transition) return;
+                transition++;
                 Settle(open);
                 if(completed!=null) completed();
             };
@@ -148,6 +159,8 @@ namespace ReWindow
             // Reuse the rendered layer during motion, then return to sharp vector text.
             if(CacheMode==null) CacheMode=new BitmapCache();
             move.Completed+=delegate {finish();};
+            pending=finish;
+            deadline.Start();
             scale.BeginAnimation(ScaleTransform.ScaleXProperty,zoom);
             scale.BeginAnimation(ScaleTransform.ScaleYProperty,zoom);
             BeginAnimation(OpacityProperty,fade);

@@ -33,7 +33,7 @@ namespace ReWindow
             dock.PopulateFixture(8,100);
             dock.BuildBar();
             UI.Motion=false;
-            var views=new[]{"quick","home","apps","tasks","system"};
+            var views=new[]{"quick","home","apps","tasks","system","minimized"};
             var weak=new List<WeakReference>();
             long[] initial=null,final=null;
             try {

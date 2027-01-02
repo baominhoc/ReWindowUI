@@ -44,7 +44,7 @@ namespace ReWindow
                             dock.SetTaskbarHidden(false);
                             Taskbar.RestoreAll();
                         }
-                        else if(show.WaitOne(0)) dock.Reveal();
+                        else if(show.WaitOne(0)) dock.RecoverBar();
                         dock.SyncTaskbar();
                     };
                     actions.Start();

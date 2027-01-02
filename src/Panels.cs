@@ -22,7 +22,7 @@ namespace ReWindow
         double PaneMargin {get {return smallPane?8:15;}}
         double PanelWidth(string kind)
         {
-            double ideal=kind=="apps" || kind=="tasks"?500:kind=="home"?502:395;
+            double ideal=kind=="apps" || kind=="tasks"?500:kind=="home"?502:kind=="minimized"?446:395;
             return Math.Max(1,Math.Min(area.Width-2*PaneMargin-2,ideal));
         }
         // Reserve space for the bar, outer margins and the pane's padding.
@@ -36,6 +36,7 @@ namespace ReWindow
             switch(kind) {
                 case "apps": content=Applications();break;
                 case "tasks": content=Switcher();break;
+                case "minimized": content=Switcher(true);break;
                 case "home": content=Home();break;
                 case "system": content=Monitor();break;
                 case "discord": content=DiscordPanel();break;
@@ -232,6 +233,11 @@ namespace ReWindow
             var hide=ToggleRow("Hide when covered","\uE890",()=>Profile.AutoHide,delegate {
                 Profile.AutoHide=!Profile.AutoHide;SaveNow();
             });
+            if(revealShortcut) {
+                Action hint=()=>hide.ToolTip="Hide when covered · "+(Profile.AutoHide?"On":"Off")+
+                    "\nShow ReWindow · Ctrl+Alt+Shift+R";
+                refreshQuick+=hint;hint();
+            }
             var native=ToggleRow("Hide Windows taskbar","\uE7F4",()=>Profile.HideTaskbar,
                 ()=>SetTaskbarHidden(!Profile.HideTaskbar));
             var top=ToggleRow("Place at top","\uE74A",()=>Profile.AtTop,delegate {
@@ -242,10 +248,11 @@ namespace ReWindow
             var more=UI.Button(UI.Row(UI.Space(10),UI.Glyph("\uE713",16),UI.Space(8),UI.Text(narrow?"Settings":"Windows Settings",13)),"Windows Settings",()=>Settings(""),narrow?98:146,36);
             var footer=UI.Between(more,exit);
             footer.Margin=new Thickness(0,10,0,0);
-            var status=hasMeters?null:UI.Button(UI.Row(UI.Space(9),UI.Glyph("\uE950",17,UI.Dim),UI.Space(12),
-                UI.Text("Performance",14)),"Performance",()=>ShowPage("system"));
-            var content=UI.Col(tiles,UI.Space(0,8),vol,status,TitleLine("ReWindow",""),tint,playing,ai,games,
-                DiscordRow(),launch,native,hide,top);
+            var statsLink=UI.Flexible(UI.Row(UI.Space(9),UI.Glyph("\uE950",17,UI.Dim),UI.Space(12)),
+                UI.Text("Performance",14),UI.Row(UI.Text("Game HUD",13,UI.Lilac,true),UI.Space(10),UI.Glyph("\uE76C",12,UI.Dim),UI.Space(10)));
+            var status=UI.Button(statsLink,"Performance",()=>ShowPage("system"),Double.NaN,42);
+            var content=UI.Col(tiles,UI.Space(0,8),vol,TitleLine("ReWindow",""),tint,playing,ai,games,
+                status,DiscordRow(),launch,native,hide,top);
             if(PanelSpace<180) {
                 content.Children.Add(footer);
                 return UI.Sheet(Heading("Quick settings"),UI.Scroll(content));
@@ -284,6 +291,7 @@ namespace ReWindow
             // Do not rebuild a pane while a slider has the mouse captured.
             foreach(GlassSurface island in islands.Children) island.InvalidateVisual();
             if(flyout!=null) flyout.Body.InvalidateVisual();
+            if(overlay!=null) overlay.RefreshGlass();
         }
 
         // Use more of the slider's physical travel for light blur. Count in
@@ -322,43 +330,17 @@ namespace ReWindow
             int index=Enumerable.Range(0,BlurSteps.Length).OrderBy(i=>Math.Abs(BlurSteps[i]-Profile.BlurSigma)).First();
             var blur=GlassSlider("Gaussian blur",0,BlurSteps.Length-1,index,
                 i=>BlurSteps[i].ToString("0.#",CultureInfo.CurrentCulture)+" px",
-                i=>{Profile.BlurSigma=BlurSteps[i];frost.RefreshBlur();});
+                i=>{
+                    Profile.BlurSigma=BlurSteps[i];
+                    frost.RefreshBlur();
+                    if(overlay!=null) overlay.Frost.RefreshBlur();
+                });
             var choices=new UniformGrid {Rows=1,Columns=2};
             choices.Children.Add(GlassChoice(true));
             choices.Children.Add(GlassChoice(false));
             var box=UI.Inset(UI.Col(choices,UI.Space(0,10),transparency,UI.Space(0,6),blur),20,12);
             box.Margin=new Thickness(0,0,0,4);
             return box;
-        }
-        FrameworkElement Monitor()
-        {
-            var c=UI.Text("",15,UI.Ink,true);
-            var r=UI.Text("",15,UI.Ink,true);
-            var detail=UI.Text("",12,UI.Dim);
-            var body=UI.Col();
-            var fills=new List<Border>();
-            foreach(bool processor in new[]{true,false}) {
-                var fill=UI.Box(null,processor?UI.Lilac:UI.Orchid,4);
-                fill.HorizontalAlignment=HorizontalAlignment.Left;
-                fills.Add(fill);
-                var rail=UI.Box(fill,"#21FFFFFF",4);rail.Height=7;
-                rail.SizeChanged+=delegate {fill.Width=rail.ActualWidth*(processor?Windows.Cpu:Windows.Ram)/100.0;};
-                var row=UI.Between(UI.Text(processor?"Processor":"Memory",16,UI.Ink,true),processor?c:r);
-                var sub=processor?UI.Text(Environment.ProcessorCount+" logical processors",12,UI.Dim):detail;
-                body.Children.Add(UI.Inset(UI.Col(row,UI.Space(0,12),rail,UI.Space(0,8),sub),16,15));
-                body.Children.Add(UI.Space(0,10));
-            }
-            refreshPage=delegate {
-                c.Text=Windows.Cpu+"%";r.Text=Windows.Ram+"%";
-                detail.Text=String.Format("{0:F1} of {1:F1} GB used",Windows.UsedRam,Windows.TotalRam);
-                fills[0].Width=((Border)fills[0].Parent).ActualWidth*Windows.Cpu/100.0;
-                fills[1].Width=((Border)fills[1].Parent).ActualWidth*Windows.Ram/100.0;
-            };
-            refreshPage();
-            var open=UI.Button(UI.Row(UI.Space(12),UI.Glyph("\uE8A7",15,UI.Lilac),UI.Space(10),UI.Text("Open Task Manager",14,UI.Lilac,true)),
-                "Open Task Manager",()=>Open(()=>Process.Start(Path.Combine(Environment.SystemDirectory,"Taskmgr.exe"))));
-            body.Children.Add(open);
-            return UI.Sheet(Heading("Performance"),UI.Scroll(body));
         }
     }
 }

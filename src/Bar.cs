@@ -13,8 +13,9 @@ namespace ReWindow
         const int IconPitch=43;
         readonly List<TaskButton> taskButtons=new List<TaskButton>();
         LaunchItem[] shownPins;
-        Button moreWindows;
-        TextBlock moreCount;
+        Button moreWindows,minimizedButton;
+        TextBlock moreCount,minimizedCount;
+        Border minimizedBadge;
         Rect builtArea;
         int barTaskCount;
 
@@ -64,6 +65,7 @@ namespace ReWindow
 
         void BindTaskButtons()
         {
+            UpdateMinimizedCount();
             int slots=taskButtons.Count;
             if(slots==0) return;
             // When the focused window is in the overflow, reserve the last
@@ -90,6 +92,7 @@ namespace ReWindow
         void HighlightPanel()
         {
             string active=page;
+            if(active=="minimized") active="apps";
             if(active=="tasks" && taskButtons.Count==0) active="apps";
             if(active=="system" && !hasMeters) active="quick";
             if(active=="discord") active="quick";
@@ -107,6 +110,39 @@ namespace ReWindow
             AddGlass(UI.Button(usage,"Processor and memory",()=>Toggle("system"),Double.NaN,42,UI.Clear,22),"system");
         }
 
+        void UpdateMinimizedCount()
+        {
+            int count=tasks.Count(t=>t.Minimized);
+            minimizedCount.Text=count>99?"99+":count.ToString();
+            minimizedCount.FontSize=count>99?9:10;
+            minimizedBadge.Visibility=count>0?Visibility.Visible:Visibility.Collapsed;
+            string label="Minimized windows · "+count;
+            minimizedButton.ToolTip=label;
+            AutomationProperties.SetName(minimizedButton,label);
+        }
+
+        Button MinimizedButton(double width)
+        {
+            var icon=new System.Windows.Shapes.Path {
+                Data=Geometry.Parse("M 3,1 H 17 Q 19,1 19,3 V 14 Q 19,16 17,16 H 3 Q 1,16 1,14 V 3 Q 1,1 3,1 Z M 6,7 L 10,11 14,7"),
+                Stroke=UI.Brush(UI.Ink),StrokeThickness=1.65,StrokeLineJoin=PenLineJoin.Round,
+                StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
+                Width=21,Height=18,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center
+            };
+            minimizedCount=UI.Text("",10,"#221334",true);
+            minimizedCount.TextAlignment=TextAlignment.Center;
+            minimizedBadge=UI.Box(minimizedCount,UI.Lilac,8);
+            minimizedBadge.Padding=new Thickness(3,0,3,0);
+            minimizedBadge.MinWidth=16;minimizedBadge.Height=16;
+            minimizedBadge.HorizontalAlignment=HorizontalAlignment.Right;
+            minimizedBadge.VerticalAlignment=VerticalAlignment.Top;
+            minimizedBadge.Margin=new Thickness(0,1,0,0);
+            minimizedButton=UI.Button(UI.Layer(icon,minimizedBadge),"Minimized windows",
+                ()=>Toggle("minimized"),width,42,UI.Clear,18);
+            UpdateMinimizedCount();
+            return minimizedButton;
+        }
+
         void AddLaunchers(int count,double buttonWidth)
         {
             var start=UI.Button(UI.Logo(),"Start · Find an app",()=>Toggle("apps"),buttonWidth+2,42,UI.Clear,20,true);
@@ -114,6 +150,7 @@ namespace ReWindow
             foreach(var pin in pins.Take(count)) left.Children.Add(PinButton(pin,count));
             if(count>0) left.Children.Add(UI.Split());
             left.Children.Add(UI.Button(UI.Glyph("\uE7C4",20),"Open windows",()=>Toggle("tasks"),buttonWidth,42,UI.Clear,18,true));
+            left.Children.Add(MinimizedButton(buttonWidth));
             AddGlass(left,"apps");
         }
 
@@ -174,14 +211,14 @@ namespace ReWindow
             }
 
             // A pane adds 22 DIPs for the rim, padding and side gaps. Reserve
-            // space for all four primary actions before assigning icon slots.
+            // space for all five primary actions before assigning icon slots.
             const int frame=22;
             int typingWidth=builtTyping?(area.Width<400?34:38):0;
             int typingSpace=typingWidth>0?typingWidth+11:0;
-            bool compact=area.Width-typingSpace<448, narrow=area.Width-typingSpace<345;
+            bool compact=area.Width-typingSpace<488, narrow=area.Width-typingSpace<385;
             int padding=compact?12:24;
             int buttonWidth=narrow?34:40;
-            int baseWidth=4*frame+(2*buttonWidth+2)+(compact?(narrow?62:76):122)+(compact?buttonWidth:88)+buttonWidth;
+            int baseWidth=4*frame+(3*buttonWidth+2)+(compact?(narrow?62:76):122)+(compact?buttonWidth:88)+buttonWidth;
             int free=Math.Max(0,(int)area.Width-padding-baseWidth-typingSpace);
             // Reserve a live window before the performance labels. On narrow
             // screens, keep up to four pinned launchers and the switcher first.
@@ -200,6 +237,14 @@ namespace ReWindow
             AddIsland(compact?(narrow?62:76):122);
             AddRunning(slots);
             AddStatus(compact,buttonWidth,typingWidth);
+            if(area.Width-padding<baseWidth+typingSpace) {
+                // Compress empty margins first so even the narrowest screens
+                // keep a usable click target for each action and V/E.
+                foreach(GlassSurface group in islands.Children) if(group!=capsule) {
+                    group.Margin=new Thickness(2,0,2,0);
+                    group.Padding=new Thickness(2,4,2,4);
+                }
+            }
             HighlightPanel();
             var infinite=new Size(Double.PositiveInfinity,Double.PositiveInfinity);
             islands.Measure(infinite);

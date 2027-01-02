@@ -486,6 +486,7 @@ namespace ReWindow
         {
             try {
                 if(args.Contains("--benchmark")) {Baseline(args.Contains("--native"));return 0;}
+                if(args.Contains("--sensors")) {LiveSensors(args.Contains("--ping"));return 0;}
                 if(args.Contains("--discord-status")) return DiscordStatus();
                 if(args.Contains("--taskbar-status")) {
                     var bars=Windows.Taskbars().ToList();
@@ -512,6 +513,10 @@ namespace ReWindow
                 if(args.Contains("--detect-status")) {DetectionStatus();return 0;}
                 if(args.Contains("--detection")) {DetectionChecks();return 0;}
                 if(args.Contains("--discord")) {DiscordChecks();return 0;}
+                if(args.Contains("--game-stats")) {GameStatsChecks();return 0;}
+                if(args.Contains("--minimized")) {MinimizedChecks();return 0;}
+                if(args.Contains("--bar-status")) return BarStatus();
+                if(args.Contains("--recovery")) {RecoveryChecks();return 0;}
                 if(args.Contains("--media-status")) {LiveSession();return 0;}
                 if(args.Contains("--typing-live")) {TypingChecks(true);return 0;}
                 if(args.Contains("--stripes")) {StripeCheck();return 0;}
@@ -530,6 +535,8 @@ namespace ReWindow
                 IslandChecks();
                 DetectionChecks();
                 DiscordChecks();
+                GameStatsChecks();
+                MinimizedChecks();
                 TypingChecks(false);
                 GeometryChecks(false);
                 Console.WriteLine("Passed");

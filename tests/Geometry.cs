@@ -46,6 +46,8 @@ namespace ReWindow
             Require(islands.Children.OfType<GlassSurface>().Any(b=>(string)b.Tag=="desktop") &&
                     islands.Children.OfType<GlassSurface>().Any(b=>(string)b.Tag=="quick"),"Required action missing "+test);
             Require(taskButtons.Count<=6 && taskButtons.Count<=tasks.Count,"Invalid window slot count "+test);
+            Require(minimizedButton!=null && islands.IsAncestorOf(minimizedButton) &&
+                minimizedCount.Text==tasks.Count(t=>t.Minimized).ToString(),"Minimized counter missing or stale "+test);
         }
 
         static bool ScrollsVertically(FrameworkElement element,FrameworkElement root)
@@ -85,7 +87,7 @@ namespace ReWindow
                 if(scroll.ScrollableHeight>1) Require(scroll.ViewportHeight>=40,"Scroll viewport too small "+context);
                 Require(scroll.ScrollableWidth<1,"Unexpected horizontal scroll "+context);
             }
-            var close=Named<Button>(panel,"Close");
+            var close=Visuals<Button>(panel).Single(b=>AutomationProperties.GetName(b)=="Close");
             Require(InView(close,panel).Bottom<=panel.ActualHeight,"Close button clipped "+context);
             if(kind=="quick") {
                 Require(Visuals<Slider>(panel).Count()==(UI.Transparency?3:1),"Quick settings missing sliders");
@@ -131,7 +133,7 @@ namespace ReWindow
                         string label=pixels+" @ "+scale;
                         ValidateScale(canvas,dpi);
                         dock.AssertDockSize(label);
-                        foreach(string kind in new[]{"apps","tasks","home","system","quick","discord"}) {
+                        foreach(string kind in new[]{"apps","tasks","minimized","home","system","quick","discord"}) {
                             var panel=dock.PageContent(kind);
                             ValidateScale(panel,dpi);
                             Require(panel.DesiredSize.Width<=dock.area.Width+1 &&
@@ -178,11 +180,11 @@ namespace ReWindow
                     }
                     foreach(int height in (full?new[]{240,288,320,360,440,530,600,720,1080}:new[]{360,640})) {
                         dock.PopulateFixture(8,80);
-                        Profile.AtTop=(panels/6)%2==0;
+                        Profile.AtTop=(panels/7)%2==0;
                         dock.area=new Rect(15,10,width,height);
                         dock.BuildBar();
                         dock.Place();
-                        foreach(string name in new[]{"home","apps","tasks","system","quick","discord"}) {
+                        foreach(string name in new[]{"home","apps","tasks","minimized","system","quick","discord"}) {
                             dock.CheckPanelSize(name,width+"x"+height);
                             panels++;
                         }

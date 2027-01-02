@@ -17,7 +17,7 @@ namespace ReWindow
 {
     // The window-wide blur policy ignores complex window regions. Instead, attach
     // a backdrop brush only to individual rounded composition visuals.
-    internal sealed class FrostLayer : IDisposable
+    internal sealed partial class FrostLayer : IDisposable
     {
         [StructLayout(LayoutKind.Sequential)]
         struct Bounds { public int Left,Top,Right,Bottom; }
@@ -169,7 +169,11 @@ namespace ReWindow
                 sprite.Size=new Vector2(w,h);
                 var mask=(CompositionRoundedRectangleGeometry)((CompositionGeometricClip)sprite.Clip).Geometry;
                 mask.Size=sprite.Size;
-                mask.CornerRadius=new Vector2(Math.Min(w,h)/2);
+                // Use the painted radius, including the HUD's Viewbox scale.
+                // A half-height mask would turn a rectangular HUD into a pill.
+                double scale=Math.Min(rect.Width/pane.RenderSize.Width,rect.Height/pane.RenderSize.Height);
+                float radius=(float)(pane.CornerRadius.TopLeft*scale*dpi)-1;
+                mask.CornerRadius=new Vector2(Math.Max(0,Math.Min(radius,Math.Min(w,h)/2)));
                 sprite.IsVisible=true;
             }
             for(int i=count;i<sprites.Count;i++) sprites[i].IsVisible=false;

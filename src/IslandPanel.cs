@@ -46,6 +46,8 @@ namespace ReWindow
                 PresentIsland(DateTime.Now,true);
             });
             var actions=UI.Row();
+            if(signal.Kind==ActivityKind.Game && !signal.Finished && area.Width>=430)
+                actions.Children.Add(UI.Small("\uE950","Game performance",()=>ShowPage("system")));
             if(signal.Target!=null && area.Width>=390) {
                 string destination=signal.Target.Game??signal.Target.App;
                 actions.Children.Add(UI.Small("\uE8A7","Switch to "+destination,delegate {

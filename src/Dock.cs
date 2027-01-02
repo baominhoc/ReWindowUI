@@ -82,6 +82,7 @@ namespace ReWindow
                 Windows.ToolWindow(this,false);
                 IslandMessages.Listen(this);
                 dpi=VisualTreeHelper.GetDpi(this).DpiScaleX;
+                if(monitorDesktop) InstallRecovery();
             };
             Loaded+=delegate {
                 Start();
@@ -90,6 +91,7 @@ namespace ReWindow
             Closing+=delegate {quitting=true;};
             Closed+=delegate {
                 quitting=true; RestoreTaskbar(); Dismiss();
+                StopGameStats();
                 if(mediaSession!=null) mediaSession.Dispose();
                 if(discord!=null) discord.Dispose();
                 if(outgoing!=null) outgoing.Close();
@@ -123,8 +125,11 @@ namespace ReWindow
             network.Start();
             Windows.ReadStats(); Clock(); BuildBar();
             edge.Tick+=delegate {CheckEdge();};
-            health.Tick+=delegate {if(!folded || flyout!=null) RefreshTasks();};
-            tick.Tick+=delegate {Clock();if(!folded) PollTyping();PollAudioState();PollActivity();};
+            health.Tick+=delegate {
+                if(monitorDesktop) CheckHost();
+                if(!folded || flyout!=null) RefreshTasks();
+            };
+            tick.Tick+=delegate {Clock();if(!folded) PollTyping();PollAudioState();PollActivity();PollGameStats();};
             edge.Start();health.Start();tick.Start();
             Dispatcher.BeginInvoke(new Action(RefreshTasks),DispatcherPriority.Background);
             PollTyping();
@@ -260,6 +265,7 @@ namespace ReWindow
                     tasks.RemoveAt(i); changed=true;
                 } else {
                     if(old.Title!=next.Title) {old.Title=next.Title;changed=true;}
+                    if(old.Minimized!=next.Minimized) {old.Minimized=next.Minimized;changed=true;}
                     byHandle.Remove(old.Handle);
                 }
             }
@@ -335,19 +341,28 @@ namespace ReWindow
             if(next.Width<1 || next.Height<1 || next==area) return;
             area=next;
             if(flyout!=null) flyout.TriggerX=null;
-            if(folded) Reveal();
-            else BuildBar();
+            if(!folded) BuildBar();
+            if(folded || folding) Reveal(true);
             if(page!=null) ShowPage(page);
         }
         void CheckEdge()
         {
-            SetWorkArea(SystemParameters.WorkArea);
+            if(quitting) return;
+            if(displayChanged) {
+                displayChanged=false;
+                RecoverBar();
+            }
+            SetWorkArea(Windows.PrimaryWorkArea(dpi));
+            if(overlay!=null) PositionGameHud();
+            var focus=Windows.GetForegroundWindow();
+            var p=Windows.Cursor(dpi);
+            bool full=focus==IntPtr.Zero || focus==barHandle?wasFullscreen:
+                (hudTarget!=null && hudTarget.Handle==focus) || Windows.Fullscreen(focus,area,dpi);
+            if(CheckReveal(p,full)) return;
             if(!folded && !folding && flyout==null && outgoing==null && !islands.IsMouseCaptureWithin) {
-                var focus=Windows.GetForegroundWindow();
                 if(focus!=lastFocus || tasksDirty) ApplyTasks(Windows.Tasks(),focus);
             }
             if(flyout!=null || outgoing!=null || !Profile.AutoHide || islands.IsMouseCaptureWithin) return;
-            var p=Windows.Cursor(dpi);
             var bounds=new Rect(Left,Top,Width,Height);
             if(folded) {
                 // Return automatically when the window that covered the dock
@@ -365,7 +380,7 @@ namespace ReWindow
                 if(bounds.Contains(p) || !Windows.Overlaps(expanded,dpi)) Reveal();
                 return;
             }
-            if(folding || DateTime.UtcNow<keepOpen || bounds.Contains(p)) return;
+            if(folding || atRevealEdge || DateTime.UtcNow<keepOpen || bounds.Contains(p)) return;
             bounds.Inflate(-10,-9);
             if(!Windows.Overlaps(bounds,dpi)) return;
             Fold();
@@ -387,27 +402,30 @@ namespace ReWindow
                 if(notifyAfterFold) {notifyAfterFold=false;FlashIsland();}
             });
         }
-        public void Reveal()
+        public void Reveal(bool recover=false)
         {
+            if(quitting) return;
             keepOpen=DateTime.UtcNow.AddSeconds(4);
-            if(folding) {
-                folding=false;notifyAfterFold=false;
-                barSurface.Transition(true);
-                PresentIsland(DateTime.Now,true);
-                return;
-            }
-            if(folded) {
-                if(peek!=null) {
-                    peek=null;
-                    barSurface.Reset();
-                    barSurface.Child=islands;
-                }
+            bool reverse=folding;
+            folding=false;notifyAfterFold=false;
+            if(folded || peek!=null || Content!=barSurface || barSurface.Child!=islands) {
+                barSurface.Reset();
+                peek=null;
+                barSurface.Child=islands;
                 folded=false;Content=barSurface;Height=BarHeight+2*MarginToEdge;
                 shownPins=null;
                 RefreshTasks();BuildBar();
                 if(started) PollTyping();
-                barSurface.Transition(true);
+                reverse=true;
             }
+            if(recover) {
+                barSurface.Reset(true);
+                Height=BarHeight+2*MarginToEdge;
+                Width=expandedWidth;
+                Place();
+            } else if(reverse) barSurface.Transition(true);
+            PresentIsland(DateTime.Now,!recover);
+            RaiseDock();
         }
         void Toggle(string which)
         {
@@ -416,7 +434,7 @@ namespace ReWindow
             bool close=page==which || pageAtPress==which;
             pageAtPress=null;
             if(close) { Dismiss();return; }
-            if(which=="tasks") RefreshTasks();
+            if(which=="tasks" || which=="minimized") RefreshTasks();
             if(which=="apps") CatalogIfNeeded();
             ShowPage(which);
         }
@@ -482,6 +500,9 @@ namespace ReWindow
                 if((string)island.Tag==page || (page=="tasks" && (string)island.Tag=="apps") ||
                     (page=="discord" && (string)island.Tag=="quick"))
                     anchor=x+island.DesiredSize.Width*scale/2;
+                if(page=="minimized" && (string)island.Tag=="apps")
+                    anchor=x+(island.DesiredSize.Width-island.Margin.Right-island.BorderThickness.Right-
+                        island.Padding.Right-minimizedButton.Width/2)*scale;
                 x+=island.DesiredSize.Width*scale;
             }
             if(flyout.TriggerX.HasValue) anchor=flyout.TriggerX.Value;
@@ -533,6 +554,7 @@ namespace ReWindow
             }
             flyout.SetBody(body,area);
             PositionPanel();
+            if(opening && which=="system") PollGameStats();
             if(opening) {
                 var popup=flyout;
                 if(IsVisible && !popup.IsVisible) popup.Show();

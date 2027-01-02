@@ -14,6 +14,8 @@ namespace ReWindow
         [DllImport("user32.dll",CharSet=CharSet.Unicode)]
         static extern int RegisterWindowMessage(string name);
         internal static readonly int DiscordQuery=RegisterWindowMessage("ReWindow.DiscordPresence.State.v1");
+        internal static readonly int HudQuery=RegisterWindowMessage("ReWindow.GameHud.State.v1");
+        internal static readonly int BarQuery=RegisterWindowMessage("ReWindow.Bar.State.v1");
         [StructLayout(LayoutKind.Sequential)]
         struct Packet {public IntPtr Type;public int Bytes;public IntPtr Text;}
         [DllImport("user32.dll",CharSet=CharSet.Unicode)]
@@ -46,6 +48,8 @@ namespace ReWindow
         {
             var source=HwndSource.FromHwnd(new WindowInteropHelper(dock).Handle);
             HwndSourceHook hook=delegate(IntPtr h,int message,IntPtr w,IntPtr l,ref bool handled) {
+                if(BarQuery!=0 && message==BarQuery) {handled=true;return (IntPtr)dock.BarStatusFlags;}
+                if(HudQuery!=0 && message==HudQuery) {handled=true;return (IntPtr)dock.HudStatus;}
                 // Return only an enum to the local status check, never the ID or account.
                 if(DiscordQuery!=0 && message==DiscordQuery) {
                     handled=true;

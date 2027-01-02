@@ -8,7 +8,7 @@ if errorlevel 1 exit /b 1
 if /i "%~1"=="--full" (
     out\Checks.exe
     if errorlevel 1 exit /b 1
-    for %%T in (catalog host layout dpi stress) do (
+    for %%T in (catalog host recovery layout dpi stress) do (
         echo Running %%T
         out\Checks.exe --%%T
         if errorlevel 1 exit /b 1

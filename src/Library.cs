@@ -135,6 +135,8 @@ namespace ReWindow
         public static bool VioletGlass=true;
         public static bool ShowMedia=true;
         public static bool DetectAi=true, DetectGames=true;
+        public static bool GameHud=true,AutoGameTools,UsePresentMon,ShowPing;
+        public static int HudCorner=1;
         public static string DiscordId="";
         public static string DiscordName=DiscordPresence.DefaultName;
         public static bool ShareDiscord;
@@ -157,11 +159,19 @@ namespace ReWindow
             ShowMedia=!lines.Contains("hide-now-playing");
             DetectAi=!lines.Contains("disable-ai-detection");
             DetectGames=!lines.Contains("disable-game-detection");
+            GameHud=!lines.Contains("hide-game-hud");
+            AutoGameTools=lines.Contains("auto-game-tools");
+            UsePresentMon=lines.Contains("presentmon-fallback");
+            ShowPing=lines.Contains("show-internet-ping");
+            HudCorner=1;
             DiscordId="";
             DiscordName=DiscordPresence.DefaultName;
             GlassTint=20;
             BlurSigma=lines.Contains("bar-blur=0")?0:16;
             foreach(string line in lines) {
+                int corner;
+                if(line.StartsWith("hud-corner=",StringComparison.Ordinal) &&
+                   Int32.TryParse(line.Substring(11),out corner) && corner>=0 && corner<=3) HudCorner=corner;
                 const string prefix="discord-app-id=";
                 if(line.StartsWith(prefix,StringComparison.Ordinal) && DiscordPresence.ValidId(line.Substring(prefix.Length)))
                     DiscordId=line.Substring(prefix.Length);
@@ -197,6 +207,11 @@ namespace ReWindow
             if(!ShowMedia) lines.Add("hide-now-playing");
             if(!DetectAi) lines.Add("disable-ai-detection");
             if(!DetectGames) lines.Add("disable-game-detection");
+            if(!GameHud) lines.Add("hide-game-hud");
+            if(AutoGameTools) lines.Add("auto-game-tools");
+            if(UsePresentMon) lines.Add("presentmon-fallback");
+            if(ShowPing) lines.Add("show-internet-ping");
+            if(HudCorner!=1) lines.Add("hud-corner="+HudCorner.ToString(CultureInfo.InvariantCulture));
             if(DiscordName!=DiscordPresence.DefaultName && DiscordPresence.ValidName(DiscordName))
                 lines.Add("discord-name="+DiscordName);
             if(DiscordPresence.ValidId(DiscordId)) {
